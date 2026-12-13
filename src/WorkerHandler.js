@@ -344,6 +344,7 @@ function WorkerHandler(script, _options) {
   {
     for(const request of me.requestQueue.splice(0)) {
       me.worker.send(request.message, request.transfer);
+      if (request.onSent) request.onSent();
     }
   }
 
@@ -392,9 +393,11 @@ WorkerHandler.prototype.methods = function () {
  * @param {Array} [params]
  * @param {{resolve: Function, reject: Function}} [resolver]
  * @param {import('./types.js').ExecOptions}  [options]
+ * @param {Function} [onSent]   Called once the request has been sent to the worker,
+ *                              which is delayed until the worker is ready
  * @return {Promise.<*, Error>} result
  */
-WorkerHandler.prototype.exec = function(method, params, resolver, options) {
+WorkerHandler.prototype.exec = function(method, params, resolver, options, onSent) {
   if (!resolver) {
     resolver = Promise.defer();
   }
@@ -416,7 +419,8 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
       method: method,
       params: params
     },
-    transfer: options && options.transfer
+    transfer: options && options.transfer,
+    onSent: onSent
   };
 
   if (this.terminated) {
@@ -424,6 +428,7 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
   } else if (this.worker.ready) {
     // send the request to the worker
     this.worker.send(request.message, request.transfer);
+    if (onSent) onSent();
   } else {
     this.requestQueue.push(request);
   }

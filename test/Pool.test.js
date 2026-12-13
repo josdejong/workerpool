@@ -807,6 +807,32 @@ describe('Pool', function () {
         });
   });
 
+  it('should not start timeout timer of a task while its worker is starting up', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1});
+
+    // the worker takes longer to start up than the timeout
+    return pool.exec('add', [3, 4])
+        .timeout(100)
+        .then(function (result) {
+          assert.strictEqual(result, 7);
+        });
+  });
+
+  it('should not start timeout timer set while its worker is starting up', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1});
+
+    var promise = pool.exec('add', [3, 4]);
+
+    // set after the task is taken from the queue, but before the worker is ready
+    return new Promise(function (resolve) { setTimeout(resolve, 50); })
+        .then(function () {
+          return promise.timeout(100);
+        })
+        .then(function (result) {
+          assert.strictEqual(result, 7);
+        });
+  });
+
   it('should handle crashed workers', function () {
     var pool = createPool({maxWorkers: 1});
 
