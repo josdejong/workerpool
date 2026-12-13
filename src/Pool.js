@@ -51,6 +51,8 @@ function Pool(script, options) {
   this.maxQueueSize = options.maxQueueSize || Infinity;
   /** @readonly */
   this.workerTerminateTimeout = options.workerTerminateTimeout || 1000;
+  /** @readonly */
+  this.workerReadyTimeout = options.workerReadyTimeout;
 
   /** @readonly */
   this.onCreateWorker = options.onCreateWorker || (() => null);
@@ -229,16 +231,19 @@ Pool.prototype._next = function () {
 
       // check if the task is still pending (and not cancelled -> promise rejected)
       if (task.resolver.promise.pending) {
-        // start the timer once the worker has the task. A worker which is still
-        // starting up holds on to it until it is ready
-        var onSent = function () {
+        // with a workerReadyTimeout, start the timer once the worker has the task, as a
+        // worker which is still starting up holds on to it until it is ready. Without one,
+        // a worker which never becomes ready would hold the task forever, so the timer
+        // starts now, and covers the worker starting up
+        var startWhenSent = typeof me.workerReadyTimeout === "number";
+        var startTimer = function () {
           task.started = true;
           if (typeof task.timeout === "number") {
             task.resolver.promise.timeout(task.timeout);
           }
         };
         var promise = worker
-          .exec(task.method, task.params, task.resolver, task.options, onSent)
+          .exec(task.method, task.params, task.resolver, task.options, startWhenSent ? startTimer : undefined)
           .then(me._boundNext)
           .catch(function () {
             // if the worker crashed and terminated, remove it from the pool
@@ -249,6 +254,10 @@ Pool.prototype._next = function () {
           .then(function () {
             me._next(); // trigger next task in the queue
           });
+
+        if (!startWhenSent) {
+          startTimer();
+        }
       } else {
         // The task taken was already complete (either rejected or resolved), so just trigger next task in the queue
         me._next();
@@ -443,6 +452,7 @@ Pool.prototype._createWorkerHandler = function () {
     ),
     workerType: this.workerType,
     workerTerminateTimeout: this.workerTerminateTimeout,
+    workerReadyTimeout: this.workerReadyTimeout,
     emitStdStreams: this.emitStdStreams,
   });
 };

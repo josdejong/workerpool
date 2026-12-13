@@ -1,5 +1,5 @@
 const {platform, isMainThread, cpus} = require('./environment');
-const {TerminateError} = require('./WorkerHandler');
+const {TerminateError, WorkerReadyTimeoutError} = require('./WorkerHandler');
 
 /** @typedef {import("./Pool")} Pool */
 /** @typedef {import("./types.js").WorkerPoolOptions} WorkerPoolOptions */
@@ -59,4 +59,5 @@ exports.Transfer = require('./transfer');
 exports.platform = platform;
 exports.isMainThread = isMainThread;
 exports.cpus = cpus;
+exports.WorkerReadyTimeoutError = WorkerReadyTimeoutError;
 exports.TerminateError = TerminateError;
