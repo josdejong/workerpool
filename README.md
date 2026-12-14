@@ -265,7 +265,7 @@ The function `Pool.exec` and the proxy functions all return a `Promise`. The pro
   A running task can be cancelled. The worker executing the task is enforced to terminate immediately.
   The promise will be rejected with a `Promise.CancellationError`.
 - `Promise.timeout(delay: number) : Promise<any, Error>`<br>
-  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up.
+  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up. A result which arrived in time wins over the timeout, even when the event loop was blocked until after the timer was due.
   The worker executing the task is enforced to terminate immediately.
   The promise will be rejected with a `Promise.TimeoutError`.
 

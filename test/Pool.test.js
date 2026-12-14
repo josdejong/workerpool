@@ -742,6 +742,35 @@ describe('Pool', function () {
         });
   });
 
+  it('should not timeout a task whose result arrived while the event loop was blocked', function () {
+    var pool = createPool({maxWorkers: 1});
+
+    function add(a, b) {
+      var end = Date.now() + 10;
+      while (Date.now() < end) {}
+      return a + b;
+    }
+
+    // start the worker first, so that only the task is timed
+    return pool.exec(add, [1, 1])
+        .then(function () {
+          var promise = pool.exec(add, [2, 3]).timeout(50);
+
+          // block the event loop from before the worker replies until after
+          // the timeout, so that the timer is due before the reply is processed
+          setImmediate(function () {
+            var end = Date.now() + 200;
+            while (Date.now() < end) {}
+          });
+
+          return promise;
+        })
+        .then(function (result) {
+          assert.strictEqual(result, 5);
+          return pool.terminate();
+        });
+  });
+
   it('should start timeout timer of a task once the task is taken from the queue (1)', function (done) {
     var pool = createPool({maxWorkers: 1});
     var delay = 50
