@@ -1,6 +1,7 @@
 var assert = require('assert');
 var {Promise} = require('../src/Promise');
 var Pool = require('../src/Pool');
+var {TerminateError, WorkerReadyTimeoutError} = require('../src/WorkerHandler');
 var tryRequire = require('./utils').tryRequire
 
 function add(a, b) {
@@ -741,6 +742,35 @@ describe('Pool', function () {
         });
   });
 
+  it('should not timeout a task whose result arrived while the event loop was blocked', function () {
+    var pool = createPool({maxWorkers: 1});
+
+    function add(a, b) {
+      var end = Date.now() + 10;
+      while (Date.now() < end) {}
+      return a + b;
+    }
+
+    // start the worker first, so that only the task is timed
+    return pool.exec(add, [1, 1])
+        .then(function () {
+          var promise = pool.exec(add, [2, 3]).timeout(50);
+
+          // block the event loop from before the worker replies until after
+          // the timeout, so that the timer is due before the reply is processed
+          setImmediate(function () {
+            var end = Date.now() + 200;
+            while (Date.now() < end) {}
+          });
+
+          return promise;
+        })
+        .then(function (result) {
+          assert.strictEqual(result, 5);
+          return pool.terminate();
+        });
+  });
+
   it('should start timeout timer of a task once the task is taken from the queue (1)', function (done) {
     var pool = createPool({maxWorkers: 1});
     var delay = 50
@@ -804,6 +834,81 @@ describe('Pool', function () {
           assert(err instanceof Promise.TimeoutError);
 
           done();
+        });
+  });
+
+  it('should include a worker starting up in the timeout of a task, without a workerReadyTimeout', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1});
+
+    // the worker takes longer to start up than the timeout
+    return pool.exec('add', [3, 4])
+        .timeout(100)
+        .then(function () {
+          assert.fail('promise should never resolve');
+        }, function (err) {
+          assert(err instanceof Promise.TimeoutError);
+        });
+  });
+
+  it('should not start timeout timer of a task while its worker is starting up', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1, workerReadyTimeout: 5000});
+
+    // the worker takes longer to start up than the timeout
+    return pool.exec('add', [3, 4])
+        .timeout(100)
+        .then(function (result) {
+          assert.strictEqual(result, 7);
+        });
+  });
+
+  it('should not start timeout timer set while its worker is starting up', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1, workerReadyTimeout: 5000});
+
+    var promise = pool.exec('add', [3, 4]);
+
+    // set after the task is taken from the queue, but before the worker is ready
+    return new Promise(function (resolve) { setTimeout(resolve, 50); })
+        .then(function () {
+          return promise.timeout(100);
+        })
+        .then(function (result) {
+          assert.strictEqual(result, 7);
+        });
+  });
+
+  it('should reject the tasks of a worker which does not become ready in time, and terminate it', function () {
+    var terminated = 0;
+    var pool = createPool(__dirname + '/workers/slowStart.js', {
+      maxWorkers: 1,
+      workerReadyTimeout: 50,
+      workerTerminateTimeout: 100,
+      onTerminateWorker: function () {
+        terminated++;
+      }
+    });
+
+    return pool.exec('add', [3, 4])
+        .then(function () {
+          assert.fail('promise should never resolve');
+        }, function (err) {
+          assert(err instanceof WorkerReadyTimeoutError);
+          assert(err instanceof TerminateError);
+          assert.strictEqual(err.message, 'Workerpool Worker did not become ready within 50 ms');
+
+          return new Promise(function (resolve) { setTimeout(resolve, 300); });
+        })
+        .then(function () {
+          assert.strictEqual(terminated, 1);
+          assert.strictEqual(pool.workers.length, 0);
+        });
+  });
+
+  it('should run the tasks of a worker which becomes ready in time', function () {
+    var pool = createPool(__dirname + '/workers/slowStart.js', {maxWorkers: 1, workerReadyTimeout: 1000});
+
+    return pool.exec('add', [3, 4])
+        .then(function (result) {
+          assert.strictEqual(result, 7);
         });
   });
 

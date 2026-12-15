@@ -256,6 +256,19 @@ function WorkerHandler(script, _options) {
   // queue for requests that are received before the worker is ready
   this.requestQueue = [];
 
+  // give up on a worker which doesn't become ready in time, eg as it is stuck starting up
+  this.readyTimeoutId = null;
+  if (!this.worker.ready && typeof options.workerReadyTimeout === 'number') {
+    this.readyTimeoutId = setTimeout(function () {
+      me.readyTimeoutId = null;
+      if (me.worker && !me.worker.ready && !me.terminated) {
+        onError(new WorkerReadyTimeoutError(
+          'Workerpool Worker did not become ready within ' + options.workerReadyTimeout + ' ms'
+        ));
+      }
+    }, options.workerReadyTimeout);
+  }
+
   this.worker.on("stdout", function (data) {
     handleEmittedStdPayload(me, {"stdout": data.toString()})
   })
@@ -269,6 +282,8 @@ function WorkerHandler(script, _options) {
     }
     if (typeof response === 'string' && response === 'ready') {
       me.worker.ready = true;
+      clearTimeout(me.readyTimeoutId);
+      me.readyTimeoutId = null;
       dispatchQueuedRequests();
     } else {
       // find the task from the processing queue, and run the tasks callback
@@ -329,14 +344,18 @@ function WorkerHandler(script, _options) {
   // reject all running tasks on worker error
   function onError(error) {
     me.terminated = true;
+    clearTimeout(me.readyTimeoutId);
+    me.readyTimeoutId = null;
 
-    for (var id in me.processing) {
-      if (me.processing[id] !== undefined) {
-        me.processing[id].resolver.reject(error);
+    // cleared first, as rejecting a task can terminate the worker, which waits while it is busy
+    var processing = me.processing;
+    me.processing = Object.create(null);
+
+    for (var id in processing) {
+      if (processing[id] !== undefined) {
+        processing[id].resolver.reject(error);
       }
     }
-
-    me.processing = Object.create(null);
   }
 
   // send all queued requests to worker
@@ -344,6 +363,7 @@ function WorkerHandler(script, _options) {
   {
     for(const request of me.requestQueue.splice(0)) {
       me.worker.send(request.message, request.transfer);
+      if (request.onSent) request.onSent();
     }
   }
 
@@ -392,9 +412,11 @@ WorkerHandler.prototype.methods = function () {
  * @param {Array} [params]
  * @param {{resolve: Function, reject: Function}} [resolver]
  * @param {import('./types.js').ExecOptions}  [options]
+ * @param {Function} [onSent]   Called once the request has been sent to the worker,
+ *                              which is delayed until the worker is ready
  * @return {Promise.<*, Error>} result
  */
-WorkerHandler.prototype.exec = function(method, params, resolver, options) {
+WorkerHandler.prototype.exec = function(method, params, resolver, options, onSent) {
   if (!resolver) {
     resolver = Promise.defer();
   }
@@ -416,7 +438,8 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
       method: method,
       params: params
     },
-    transfer: options && options.transfer
+    transfer: options && options.transfer,
+    onSent: onSent
   };
 
   if (this.terminated) {
@@ -424,6 +447,7 @@ WorkerHandler.prototype.exec = function(method, params, resolver, options) {
   } else if (this.worker.ready) {
     // send the request to the worker
     this.worker.send(request.message, request.transfer);
+    if (onSent) onSent();
   } else {
     this.requestQueue.push(request);
   }
@@ -543,6 +567,8 @@ WorkerHandler.prototype.terminate = function (force, callback) {
     var cleanup = function(err) {
       me.terminated = true;
       me.cleaning = false;
+      clearTimeout(me.readyTimeoutId);
+      me.readyTimeoutId = null;
 
       if (me.worker != null && me.worker.removeAllListeners) {
         // removeAllListeners is only available for child_process
@@ -659,4 +685,15 @@ module.exports._setupProcessWorker = setupProcessWorker;
 module.exports._setupBrowserWorker = setupBrowserWorker;
 module.exports._setupWorkerThreadWorker = setupWorkerThreadWorker;
 module.exports.ensureWorkerThreads = ensureWorkerThreads;
+class WorkerReadyTimeoutError extends TerminateError {
+  /**
+   * Create an error for a worker which didn't become ready in time
+   * @param {String} [message]
+   */
+  constructor(message) {
+    super(message || 'worker did not become ready in time');
+  }
+}
+
 module.exports.TerminateError = TerminateError
+module.exports.WorkerReadyTimeoutError = WorkerReadyTimeoutError

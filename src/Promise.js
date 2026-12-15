@@ -146,7 +146,12 @@ function Promise(handler, parent) {
     }
     else {
       var timer = setTimeout(function () {
-        _reject(new TimeoutError('Promise timed out after ' + delay + ' ms'));
+        // When the event loop was blocked, the timer can fire before a result
+        // which arrived in time (eg a message from a worker) is processed, so
+        // that is given a turn of the event loop to win
+        _defer(function () {
+          _reject(new TimeoutError('Promise timed out after ' + delay + ' ms'));
+        });
       }, delay);
 
       me.always(function () {
@@ -163,6 +168,20 @@ function Promise(handler, parent) {
   }, function (error) {
     _reject(error);
   });
+}
+
+/**
+ * Run a callback after the pending events (eg messages from workers) are processed
+ * @param {Function} callback
+ * @private
+ */
+function _defer(callback) {
+  if (typeof setImmediate === 'function') {
+    setImmediate(callback);
+  }
+  else {
+    setTimeout(callback, 0);
+  }
 }
 
 /**

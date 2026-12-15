@@ -724,6 +724,25 @@ describe ('Promise', function () {
           });
     });
 
+    it('should not timeout a promise resolved in the same turn of the event loop as the timer fires', function (done) {
+      var resolver = Promise.defer();
+      resolver.promise
+          .timeout(30)
+          .then(function (result) {
+            assert.strictEqual(result, 1);
+            done();
+          })
+          .catch(function (err) {
+            done(err);
+          });
+
+      // Due at the same time as the timer, but runs after it, as a result does
+      // when the event loop was blocked
+      setTimeout(function () {
+        resolver.resolve(1);
+      }, 30);
+    });
+
     it('timeout should be propagated to parent promise', function (done) {
       new Promise(function (resolve, reject) {})
           .then() // force creation of a child promise

@@ -203,6 +203,7 @@ The following options are available:
   - In case of `'process'`, `child_process` will be used. Only available in a node.js environment.
   - In case of `'thread'`, `worker_threads` will be used. If `worker_threads` are not available, an error is thrown. Only available in a node.js environment.
 - `workerTerminateTimeout: number`. The timeout in milliseconds to wait for a worker to cleanup it's resources on termination before stopping it forcefully. Default value is `1000`.
+- `workerReadyTimeout: number`. The timeout in milliseconds to wait for a worker to start up and become ready. A worker which isn't ready in time is terminated, and the tasks given to it are rejected with a `WorkerReadyTimeoutError`. When set, the timeout of a task given to a worker which is still starting up only starts once the worker is ready. By default there is no timeout, and the timeout of a task includes the time its worker takes to start up.
 - `abortListenerTimeout: number`. The timeout in milliseconds to wait for abort listener's before stopping it forcefully, triggering cleanup. Default value is `1000`.
 - `forkArgs: String[]`. For `process` worker type. An array passed as `args` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options)
 - `forkOpts: Object`. For `process` worker type. An object passed as `options` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options). See nodejs documentation for available options.
@@ -264,7 +265,7 @@ The function `Pool.exec` and the proxy functions all return a `Promise`. The pro
   A running task can be cancelled. The worker executing the task is enforced to terminate immediately.
   The promise will be rejected with a `Promise.CancellationError`.
 - `Promise.timeout(delay: number) : Promise<any, Error>`<br>
-  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued.
+  Cancel a running task when it is not resolved or rejected within given delay in milliseconds. The timer will start when the task is actually started, not when the task is created and queued. Unless the pool has a `workerReadyTimeout`, this includes the time the worker takes to start up. A result which arrived in time wins over the timeout, even when the event loop was blocked until after the timer was due.
   The worker executing the task is enforced to terminate immediately.
   The promise will be rejected with a `Promise.TimeoutError`.
 

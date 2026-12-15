@@ -51,6 +51,8 @@ function Pool(script, options) {
   this.maxQueueSize = options.maxQueueSize || Infinity;
   /** @readonly */
   this.workerTerminateTimeout = options.workerTerminateTimeout || 1000;
+  /** @readonly */
+  this.workerReadyTimeout = options.workerReadyTimeout;
 
   /** @readonly */
   this.onCreateWorker = options.onCreateWorker || (() => null);
@@ -140,18 +142,17 @@ Pool.prototype.exec = function (method, params, options) {
       params: params,
       resolver: resolver,
       timeout: null,
+      started: false,
       options: options,
     };
     this.taskQueue.push(task);
 
     // replace the timeout method of the Promise with our own,
     // which starts the timer as soon as the task is actually started
-    // TODO: how can i find if the task is still in the queue?
     var originalTimeout = resolver.promise.timeout;
-    var taskQueue = this.taskQueue;
     resolver.promise.timeout = function timeout(delay) {
-      if (taskQueue.contains(task)) {
-        // task is still queued -> start the timer later on
+      if (!task.started) {
+        // task is still queued, or waiting for its worker to be ready -> start the timer later on
         task.timeout = delay;
         return resolver.promise;
       } else {
@@ -230,9 +231,19 @@ Pool.prototype._next = function () {
 
       // check if the task is still pending (and not cancelled -> promise rejected)
       if (task.resolver.promise.pending) {
-        // send the request to the worker
+        // with a workerReadyTimeout, start the timer once the worker has the task, as a
+        // worker which is still starting up holds on to it until it is ready. Without one,
+        // a worker which never becomes ready would hold the task forever, so the timer
+        // starts now, and covers the worker starting up
+        var startWhenSent = typeof me.workerReadyTimeout === "number";
+        var startTimer = function () {
+          task.started = true;
+          if (typeof task.timeout === "number") {
+            task.resolver.promise.timeout(task.timeout);
+          }
+        };
         var promise = worker
-          .exec(task.method, task.params, task.resolver, task.options)
+          .exec(task.method, task.params, task.resolver, task.options, startWhenSent ? startTimer : undefined)
           .then(me._boundNext)
           .catch(function () {
             // if the worker crashed and terminated, remove it from the pool
@@ -244,9 +255,8 @@ Pool.prototype._next = function () {
             me._next(); // trigger next task in the queue
           });
 
-        // start queued timer now
-        if (typeof task.timeout === "number") {
-          promise.timeout(task.timeout);
+        if (!startWhenSent) {
+          startTimer();
         }
       } else {
         // The task taken was already complete (either rejected or resolved), so just trigger next task in the queue
@@ -442,6 +452,7 @@ Pool.prototype._createWorkerHandler = function () {
     ),
     workerType: this.workerType,
     workerTerminateTimeout: this.workerTerminateTimeout,
+    workerReadyTimeout: this.workerReadyTimeout,
     emitStdStreams: this.emitStdStreams,
   });
 };
