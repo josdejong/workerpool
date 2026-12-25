@@ -1939,4 +1939,13 @@ describe('Pool', function () {
       after(() => { delete Object.prototype.env });
     });
   });
+  it('should communicate with a child process that has web worker globals (Bun)', async function () {
+    var pool = createPool({
+      workerType: 'process',
+      maxWorkers: 1,
+      forkOpts: { execArgv: ['--require', require.resolve('./workers/browserGlobals')] }
+    });
+
+    assert.strictEqual(await pool.exec(function (a, b) { return a + b; }, [40, 2]).timeout(5000), 42);
+  });
 });

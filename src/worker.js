@@ -50,7 +50,9 @@ var publicWorker = {
   emit: worker.emit
 };
 
-if (typeof self !== 'undefined' && typeof postMessage === 'function' && typeof addEventListener === 'function') {
+// Bun also defines these globals in forked child processes, which have process.send
+if ((typeof process === 'undefined' || typeof process.send !== 'function') &&
+    typeof self !== 'undefined' && typeof postMessage === 'function' && typeof addEventListener === 'function') {
   // worker in the browser
   worker.on = function (event, callback) {
     addEventListener(event, function (message) {
