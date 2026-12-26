@@ -1625,6 +1625,23 @@ describe('Pool', function () {
         });
     });
 
+    it('should only run abort listeners for the cancelled task', async function () {
+      var pool = createPool({ maxWorkers: 1 });
+
+      await pool.exec(function () {
+        globalThis.cleaned = [];
+        this.worker.addAbortListener(async () => { globalThis.cleaned.push('finished'); });
+      });
+      const task = pool.exec(function () {
+        this.worker.addAbortListener(async () => { globalThis.cleaned.push('cancelled'); });
+        return new Promise(() => {});
+      });
+      await assert.rejects(task.cancel(), Promise.CancellationError);
+
+      const cleaned = await pool.exec(function () { return globalThis.cleaned; });
+      assert.deepStrictEqual(cleaned, ['cancelled']);
+    });
+
     it('should not terminate worker if abort listener is defined dedicated worker with Cancellation', function () {
       var workerCount = 0;
       var pool = createPool(__dirname + '/workers/cleanup-abort.js', {
