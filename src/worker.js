@@ -257,6 +257,13 @@ worker.cleanup = function(requestId) {
 
 var currentRequestId = null;
 
+function finishRequest(requestId) {
+  if (currentRequestId === requestId) {
+    worker.abortListeners = [];
+    currentRequestId = null;
+  }
+}
+
 worker.on('message', function (request) {
   if (request === TERMINATE_METHOD_ID) {
     return worker.terminateAndExit(0);
@@ -292,7 +299,7 @@ worker.on('message', function (request) {
                   error: null
                 });
               }
-              currentRequestId = null;
+              finishRequest(request.id);
             })
             .catch(function (err) {
               worker.send({
@@ -300,7 +307,7 @@ worker.on('message', function (request) {
                 result: null,
                 error: convertError(err),
               });
-              currentRequestId = null;
+              finishRequest(request.id);
             });
       }
       else {
@@ -319,7 +326,7 @@ worker.on('message', function (request) {
           });
         }
 
-        currentRequestId = null;
+        finishRequest(request.id);
       }
     }
     else {
@@ -332,6 +339,7 @@ worker.on('message', function (request) {
       result: null,
       error: convertError(err)
     });
+    finishRequest(request.id);
   }
 });
 
