@@ -40,6 +40,21 @@ describe('Pool', function () {
           });
     });
 
+    it('terminate resolves with undefined, as documented (Promise<void>)', function() {
+      var pool = createPool({ workerType: 'process', maxWorkers: 2 });
+
+      return Promise.all([pool.exec(add, [3, 4]), pool.exec(add, [5, 6])])
+          .then(function (results) {
+            assert.deepStrictEqual(results, [7, 11]);
+            assert.strictEqual(pool.workers.length, 2);
+
+            return pool.terminate();
+          })
+          .then(function (result) {
+            assert.strictEqual(result, undefined);
+          });
+    });
+
     var WorkerThreads = tryRequire('worker_threads');
 
     it('supports auto', function() {

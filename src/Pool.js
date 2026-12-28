@@ -381,7 +381,11 @@ Pool.prototype.terminate = function (force, timeout) {
       });
     promises.push(termPromise);
   });
-  return Promise.all(promises);
+  // terminate() is documented to resolve with void, so discard the
+  // per-worker results that Promise.all would otherwise resolve with
+  return Promise.all(promises).then(function () {
+    return undefined;
+  });
 };
 
 /**
