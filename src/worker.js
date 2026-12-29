@@ -31,6 +31,9 @@ var worker = {
   exit: function() {}
 };
 
+// The browser listener is installed before worker.register receives the options.
+var messageFilter;
+
 // api for in worker communication with parent process
 // works in both node.js and the browser
 var publicWorker = {
@@ -54,6 +57,9 @@ if (typeof self !== 'undefined' && typeof postMessage === 'function' && typeof a
   // worker in the browser
   worker.on = function (event, callback) {
     addEventListener(event, function (message) {
+      if (event === 'message' && messageFilter && messageFilter(message.data, message) !== true) {
+        return;
+      }
       callback(message.data);
     })
   };
@@ -352,6 +358,7 @@ worker.register = function (methods, options) {
   }
 
   if (options) {
+    messageFilter = options.messageFilter;
     worker.terminationHandler = options.onTerminate;
     // register listener timeout or default to 1 second
     worker.abortListenerTimeout = options.abortListenerTimeout || TIMEOUT_DEFAULT;

@@ -38,6 +38,8 @@ function Pool(script, options) {
   /** @readonly */
   this.workerOpts = Object.freeze(options.workerOpts || {});
   /** @readonly */
+  this.messageFilter = options.messageFilter;
+  /** @readonly */
   this.workerThreadOpts = Object.freeze(options.workerThreadOpts || {});
   /** @private */
   this.debugPortStart = options.debugPortStart || 43210;
@@ -435,6 +437,7 @@ Pool.prototype._createWorkerHandler = function () {
     forkArgs: overriddenParams.forkArgs || this.forkArgs,
     forkOpts: overriddenParams.forkOpts || this.forkOpts,
     workerOpts: overriddenParams.workerOpts || this.workerOpts,
+    messageFilter: this.messageFilter,
     workerThreadOpts:
       overriddenParams.workerThreadOpts || this.workerThreadOpts,
     debugPort: DEBUG_PORT_ALLOCATOR.nextAvailableStartingAt(

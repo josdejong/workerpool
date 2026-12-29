@@ -70,7 +70,7 @@ function getDefaultWorker() {
 function setupWorker(script, options) {
   if (options.workerType === 'web') { // browser only
     ensureWebWorker();
-    return setupBrowserWorker(script, options.workerOpts, Worker);
+    return setupBrowserWorker(script, options.workerOpts, Worker, options.messageFilter);
   } else if (options.workerType === 'thread') { // node.js only
     WorkerThreads = ensureWorkerThreads();
     return setupWorkerThreadWorker(script, WorkerThreads, options);
@@ -79,7 +79,7 @@ function setupWorker(script, options) {
   } else { // options.workerType === 'auto' or undefined
     if (environment.platform === 'browser') {
       ensureWebWorker();
-      return setupBrowserWorker(script, options.workerOpts, Worker);
+      return setupBrowserWorker(script, options.workerOpts, Worker, options.messageFilter);
     }
     else { // environment.platform === 'node'
       var WorkerThreads = tryRequireWorkerThreads();
@@ -92,7 +92,7 @@ function setupWorker(script, options) {
   }
 }
 
-function setupBrowserWorker(script, workerOpts, Worker) {
+function setupBrowserWorker(script, workerOpts, Worker, messageFilter) {
   // validate the options right before creating the worker (not when creating the pool)
   validateOptions(workerOpts, workerOptsNames, 'workerOpts')
 
@@ -103,6 +103,9 @@ function setupBrowserWorker(script, workerOpts, Worker) {
   // add node.js API to the web worker
   worker.on = function (event, callback) {
     this.addEventListener(event, function (message) {
+      if (event === 'message' && messageFilter && messageFilter(message.data, message) !== true) {
+        return;
+      }
       callback(message.data);
     });
   };

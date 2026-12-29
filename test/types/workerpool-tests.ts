@@ -25,6 +25,10 @@ wp.pool({ maxQueueSize: 5 });
 wp.pool({ workerType: "process" });
 wp.pool({ workerType: "thread" });
 wp.pool({ workerType: "web" });
+wp.pool({ messageFilter: (data, event) => event.data === data && event.ports.length === 0 });
+wp.worker(undefined, { messageFilter: (data, event) => data === event.data && event.origin === "" });
+// @ts-expect-error A message filter must decide synchronously.
+wp.pool({ messageFilter: async () => true });
 wp.pool({ workerType: "auto" });
 wp.pool({ workerTerminateTimeout: 50 });
 wp.pool({ forkArgs: ["foo", "bar"] });

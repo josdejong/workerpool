@@ -207,6 +207,7 @@ The following options are available:
 - `forkArgs: String[]`. For `process` worker type. An array passed as `args` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options)
 - `forkOpts: Object`. For `process` worker type. An object passed as `options` to [child_process.fork](https://nodejs.org/api/child_process.html#child_processforkmodulepath-args-options). See nodejs documentation for available options.
 - `workerOpts: Object`. For `web` worker type. An object passed to the [constructor of the web worker](https://html.spec.whatwg.org/multipage/workers.html#dom-worker). See [WorkerOptions specification](https://html.spec.whatwg.org/multipage/workers.html#workeroptions) for available options.
+- `messageFilter: (data, event) => boolean`. Inspect incoming Web Worker messages in the pool before dispatch. See [Filtering browser messages](#filtering-browser-messages).
 - `workerThreadOpts: Object`. For `worker` worker type. An object passed to [worker_threads.options](https://nodejs.org/api/worker_threads.html#new-workerfilename-options). See nodejs documentation for available options.
 - `onCreateWorker: Function`. A callback that is called whenever a worker is being created. It can be used to allocate resources for each worker for example. The callback is passed as argument an object with the following properties:
   - `forkArgs: String[]`: the `forkArgs` option of this pool
@@ -342,6 +343,7 @@ Argument `methods` is optional and can be an object with functions available in 
 The following options are available:
 
 - `onTerminate: ([code: number]) => Promise<void> | void`. A callback that is called whenever a worker is being terminated. It can be used to release resources that might have been allocated for this specific worker. The difference with pool's `onTerminateWorker` is that this callback runs in the worker context, while `onTerminateWorker` is executed on the main thread.
+- `messageFilter: (data, event) => boolean`. Inspect incoming messages in the Web Worker before dispatch. See [Filtering browser messages](#filtering-browser-messages).
 
 
 Example usage:
@@ -399,6 +401,28 @@ workerpool.worker({
   array: array,
 });
 ```
+
+### Filtering browser messages
+
+Use `messageFilter` on `pool` to inspect messages from a Web Worker, or on
+`worker` to inspect incoming requests. Each side receives the original
+`MessageEvent` as the second argument and `event.data` as the first.
+The filter runs locally, so the event is never added to a task's arguments.
+
+```js
+const pool = workerpool.pool('myWorker.js', {
+  messageFilter(data, event) {
+    // Ignore messages carrying a port that this application does not use.
+    return event.ports.length === 0;
+  }
+});
+```
+
+Return `true` synchronously to process the message. Other return values
+discard it. The filter also sees control messages such as `'ready'`.
+Discarding a request, response, or control message can leave a task waiting.
+By default all messages pass through. Node.js processes and threads do not
+use this option.
 
 ### Events
 
