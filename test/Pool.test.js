@@ -42,6 +42,13 @@ describe('Pool', function () {
 
     var WorkerThreads = tryRequire('worker_threads');
 
+    for (const workerType of ['thread', 'process']) {
+      it('uses the ' + workerType + ' channel when Web Worker globals exist', async function () {
+        const pool = createPool(__dirname + '/workers/web-globals.js', { workerType });
+        assert.strictEqual(await pool.exec('add', [3, 4]), 7);
+      });
+    }
+
     it('supports auto', function() {
       var pool = createPool({ workerType: 'auto' });
       var promise = pool.exec(add, [3, 4]);
