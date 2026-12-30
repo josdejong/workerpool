@@ -20,8 +20,6 @@ var TERMINATE_METHOD_ID = '__workerpool-terminate__';
  * steps before determining if the child process worker should be terminated.
 */
 var CLEANUP_METHOD_ID = '__workerpool-cleanup__';
-// var nodeOSPlatform = require('./environment').nodeOSPlatform;
-
 
 var TIMEOUT_DEFAULT = 1_000;
 
@@ -50,7 +48,10 @@ var publicWorker = {
   emit: worker.emit
 };
 
-if (typeof self !== 'undefined' && typeof postMessage === 'function' && typeof addEventListener === 'function') {
+// Bun also exposes Web Worker globals in worker threads and forked processes.
+var hasWebWorkerGlobals = typeof self !== 'undefined' &&
+  typeof postMessage === 'function' && typeof addEventListener === 'function';
+if (hasWebWorkerGlobals && require('./environment').platform === 'browser') {
   // worker in the browser
   worker.on = function (event, callback) {
     addEventListener(event, function (message) {
